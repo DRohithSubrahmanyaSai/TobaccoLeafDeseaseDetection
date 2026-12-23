@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { getFirebaseDb } from "@/lib/firebase";
 import { DISEASES, niceName } from "@/lib/diseases";
-import { ALLOWED_TYPES,inferenceUrl, predict, validateImage, type Prediction } from "@/lib/inference";
+import { ALLOWED_TYPES,inferenceUrl, predict, shrinkForUpload, validateImage, type Prediction } from "@/lib/inference";
+import { saveImage } from "@/lib/imageStore";
 
 type Status = "idle" | "running" | "done" | "error";
 
@@ -52,10 +53,16 @@ export function DiagnosisPanel() {
     try {
       const p = await predict(file, ctrl.signal);
       setResult(p); setStatus("done");
-      // Save only metadata (label + confidence), never the image.
-      await addDoc(collection(getFirebaseDb(), "users", user.uid, "predictions"), {
-        label: p.label, confidence: p.confidence, ...(p.modelVersion ? { modelVersion: p.modelVersion } : {}), createdAt: serverTimestamp(),
-      }).catch(() => undefined);
+      // Save metadata (label + confidence) to Firestore, and keep the image locally in this browser
+      // (IndexedDB) under the same id, so the history page can show a thumbnail. The image is never uploaded.
+      try {
+        const ref = await addDoc(collection(getFirebaseDb(), "users", user.uid, "predictions"), {
+          label: p.label, confidence: p.confidence, ...(p.modelVersion ? { modelVersion: p.modelVersion } : {}), createdAt: serverTimestamp(),
+        });
+        await saveImage(ref.id, await shrinkForUpload(file));
+      } catch {
+        // Saving history is best-effort: a failure here must not break the diagnosis the user just saw.
+      }
     } catch (err) {
       if (ctrl.signal.aborted) return;
       setRunError(err instanceof Error ? err.message : "Prediction failed.");
