@@ -4,6 +4,8 @@ export type NavItem = { href: string; label: string };
 export const appNav: NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/diagnosis", label: "Disease diagnosis" },
+  { href: "/history", label: "My diagnoses" },
+  { href: "/contribute", label: "Contribute an image" },
   { href: "/experiments", label: "FL experiments" },
   { href: "/results", label: "Results & analytics" },
   { href: "/about", label: "Project information" },

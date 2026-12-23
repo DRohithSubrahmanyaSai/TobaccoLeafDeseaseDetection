@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ContributionCard } from "@/components/contributors/ContributionCard";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatCard } from "@/components/ui/StatCard";
@@ -84,18 +85,23 @@ export function DashboardContent() {
           ) : predError ? (
             <p role="alert" className="rounded-md bg-warning-soft p-3 text-sm text-warning">Could not load your diagnoses. Check your connection and Firestore rules.</p>
           ) : predictions.length === 0 ? (
-            <EmptyState title="No diagnoses yet" message="Results you generate on the Disease diagnosis page are listed here. Only the label and confidence are saved, never the photo." />
+            <EmptyState title="No diagnoses yet" message="Results you generate on the Disease diagnosis page are listed here. The label and confidence are saved to your account; the photo is kept privately in this browser." />
           ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
-              {predictions.slice(0, 6).map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                  <span className="font-medium">{niceName(p.label)}</span>
-                  <span className="text-right text-muted">
-                    {(p.confidence * 100).toFixed(1)}% · {fmtDate(p.createdAt)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+                {predictions.slice(0, 6).map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+                    <span className="font-medium">{niceName(p.label)}</span>
+                    <span className="text-right text-muted">
+                      {(p.confidence * 100).toFixed(1)}% · {fmtDate(p.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/history" className="mt-3 inline-block text-sm text-primary underline">
+                See all with photos and accuracy
+              </Link>
+            </>
           )}
         </section>
 
@@ -119,6 +125,8 @@ export function DashboardContent() {
           </Card>
         </section>
       </div>
+
+      <ContributionCard />
 
       <section aria-labelledby="recent-exp">
         <h2 id="recent-exp" className="mb-3 text-lg font-semibold">Recent experiments</h2>
