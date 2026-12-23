@@ -62,6 +62,9 @@ describe("predictions", () => {
   test("owner can create a valid prediction record", async () => {
     await assertSucceeds(setDoc(doc(alice(), "users/alice/predictions/p2"), goodPrediction()));
   });
+  test("owner can create with an optional correct flag", async () => {
+    await assertSucceeds(setDoc(doc(alice(), "users/alice/predictions/p4"), { ...goodPrediction(), correct: false }));
+  });
   test("cannot create under another user's path", async () => {
     await assertFails(setDoc(doc(bob(), "users/alice/predictions/p2"), goodPrediction()));
   });
@@ -74,14 +77,44 @@ describe("predictions", () => {
     await assertFails(setDoc(p, { ...goodPrediction(), confidence: 1.5 }));
     await assertFails(setDoc(p, { ...goodPrediction(), confidence: "high" }));
     await assertFails(setDoc(p, { ...goodPrediction(), label: "" }));
+    await assertFails(setDoc(p, { ...goodPrediction(), correct: "yes" }));
     await assertFails(setDoc(p, { ...goodPrediction(), createdAt: new Date("2020-01-01") }));
   });
-  test("owner can read and delete own, others cannot; updates are blocked", async () => {
+  test("owner may toggle `correct` only; other fields stay immutable", async () => {
     await assertSucceeds(getDoc(doc(alice(), "users/alice/predictions/p1")));
     await assertFails(getDoc(doc(bob(), "users/alice/predictions/p1")));
+    await assertSucceeds(updateDoc(doc(alice(), "users/alice/predictions/p1"), { correct: true }));
+    await assertFails(updateDoc(doc(alice(), "users/alice/predictions/p1"), { correct: "yes" }));
     await assertFails(updateDoc(doc(alice(), "users/alice/predictions/p1"), { label: "other" }));
+    await assertFails(updateDoc(doc(bob(), "users/alice/predictions/p1"), { correct: true }));
     await assertFails(deleteDoc(doc(bob(), "users/alice/predictions/p1")));
     await assertSucceeds(deleteDoc(doc(alice(), "users/alice/predictions/p1")));
+  });
+});
+
+const goodSubmission = () => ({ label: "brown_spot", imageData: "data:image/jpeg;base64,abc", status: "pending", createdAt: serverTimestamp() });
+
+describe("submissions", () => {
+  test("owner can create a valid submission, with or without features", async () => {
+    await assertSucceeds(setDoc(doc(alice(), "users/alice/submissions/s1"), goodSubmission()));
+    await assertSucceeds(setDoc(doc(alice(), "users/alice/submissions/s2"), { ...goodSubmission(), features: "brown spots" }));
+  });
+  test("cannot create under another user's path or while signed out", async () => {
+    await assertFails(setDoc(doc(bob(), "users/alice/submissions/s3"), goodSubmission()));
+    await assertFails(setDoc(doc(anon(), "users/alice/submissions/s3"), goodSubmission()));
+  });
+  test("rejects bad status, extra fields and oversized images", async () => {
+    const s = doc(alice(), "users/alice/submissions/s4");
+    await assertFails(setDoc(s, { ...goodSubmission(), status: "approved" })); // must start pending
+    await assertFails(setDoc(s, { ...goodSubmission(), extra: 1 }));
+    await assertFails(setDoc(s, { ...goodSubmission(), label: "" }));
+    await assertFails(setDoc(s, { ...goodSubmission(), imageData: "x".repeat(900001) }));
+  });
+  test("owner can delete own; nobody can update (status is set offline)", async () => {
+    await setDoc(doc(alice(), "users/alice/submissions/s5"), goodSubmission());
+    await assertFails(updateDoc(doc(alice(), "users/alice/submissions/s5"), { status: "approved" }));
+    await assertFails(deleteDoc(doc(bob(), "users/alice/submissions/s5")));
+    await assertSucceeds(deleteDoc(doc(alice(), "users/alice/submissions/s5")));
   });
 });
 

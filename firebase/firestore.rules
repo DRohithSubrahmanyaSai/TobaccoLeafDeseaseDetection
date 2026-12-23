@@ -30,11 +30,12 @@ service cloud.firestore {
         }
       }
 
-      // Prediction metadata only (no images, no model output beyond label + confidence).
+      // Prediction metadata only (label + confidence, and an optional user-set `correct` flag).
+      // Images are never stored in Firestore; the history page keeps them in the browser (IndexedDB).
       match /predictions/{predictionId} {
         allow read, delete: if isOwner(userId);
         allow create: if isOwner(userId)
-          && request.resource.data.keys().hasOnly(['label', 'confidence', 'modelVersion', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['label', 'confidence', 'modelVersion', 'createdAt', 'correct'])
           && request.resource.data.keys().hasAll(['label', 'confidence', 'createdAt'])
           && request.resource.data.label is string
           && request.resource.data.label.size() > 0
@@ -42,6 +43,33 @@ service cloud.firestore {
           && request.resource.data.confidence is number
           && request.resource.data.confidence >= 0
           && request.resource.data.confidence <= 1
+          && (!('correct' in request.resource.data) || request.resource.data.correct is bool)
+          && request.resource.data.createdAt == request.time;
+        // The owner may only toggle `correct` (to mark a past diagnosis right or wrong).
+        // Nothing else about a saved prediction can change.
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['correct'])
+          && request.resource.data.correct is bool;
+      }
+
+      // Candidate training images contributed by users, waiting for offline team review.
+      // The image is a small base64 JPEG thumbnail stored inline (no Firebase Storage needed);
+      // capped well under Firestore's 1 MB document limit. `status` starts as 'pending' and is only
+      // changed later by the review step running with the Admin SDK (which bypasses these rules).
+      match /submissions/{submissionId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['label', 'features', 'imageData', 'status', 'createdAt'])
+          && request.resource.data.keys().hasAll(['label', 'imageData', 'status', 'createdAt'])
+          && request.resource.data.label is string
+          && request.resource.data.label.size() > 0
+          && request.resource.data.label.size() <= 64
+          && (!('features' in request.resource.data)
+              || (request.resource.data.features is string && request.resource.data.features.size() <= 500))
+          && request.resource.data.imageData is string
+          && request.resource.data.imageData.size() > 0
+          && request.resource.data.imageData.size() <= 900000
+          && request.resource.data.status == 'pending'
           && request.resource.data.createdAt == request.time;
         allow update: if false;
       }
